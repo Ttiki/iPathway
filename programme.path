@@ -1,0 +1,22 @@
+output teams "Teams formed":
+    indicator team_count "Number of teams":
+        source: register
+        field: team_id
+        calculation: count_distinct
+        unit: "teams"
+observe teams using register
+datasource register "Team register":
+    type: postgres
+    connection: reporting
+    db: workshop
+    table: public.team_register
+outcome collaboration "Collaboration":
+    validation_question: "Did collaboration continue?"
+impact community
+impact research
+link teams -> collaboration
+link collaboration -> community:
+    rationale: "Sustained collaboration builds community."
+    precondition: "Participants can stay in touch."
+    validation_question: "Did contacts persist?"
+link collaboration -> research
