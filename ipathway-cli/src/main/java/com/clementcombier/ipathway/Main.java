@@ -1,74 +1,125 @@
 package com.clementcombier.ipathway;
 
-import java.nio.file.*;
-import javax.xml.stream.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamWriter;
 
 public final class Main {
+    private static final Set<String> COMMANDS =
+            Set.of("compile", "graph", "xml", "debug");
+
+    private Main() {
+    }
+
     public static void main(String[] args) throws Exception {
-        if (args.length != 2 || !java.util.Set.of("compile","graph","xml","debug").contains(args[0])) {
+        if (args.length != 2 || !COMMANDS.contains(args[0])) {
             System.err.println("Usage: ipathway compile|graph|xml|debug FILE.path");
             System.exit(2);
-        }
-        if (args[0].equals("debug")) {
-            PathwayDebugger.main(new String[]{args[1]});
             return;
         }
-        var result = PathwayCompiler.compile(Files.readString(Path.of(args[1])));
+
+        String command = args[0];
+        Path file = Path.of(args[1]);
+
+        if (command.equals("debug")) {
+            PathwayDebugger.main(new String[] { file.toString() });
+            return;
+        }
+
+        String source = Files.readString(file);
+        var result = PathwayCompiler.compile(source);
+
         if (result.graph().isEmpty()) {
-            for (var d : result.diagnostics())
-                System.err.printf("%s:%d [%s] %s%n", args[1],d.line(),d.code(),d.message());
+            for (var diagnostic : result.diagnostics()) {
+                System.err.printf(
+                        "%s:%d [%s] %s%n",
+                        file,
+                        diagnostic.line(),
+                        diagnostic.code(),
+                        diagnostic.message()
+                );
+            }
             System.exit(1);
-        }
-        var g = result.graph().orElseThrow();
-        if (args[0].equals("compile")) {
-            int links = g.outgoing().values().stream().mapToInt(java.util.List::size).sum();
-            System.out.printf("Compiled %d pathway nodes and %d contribution links.%n",
-                    g.nodes().size(), links);
-            System.out.println("Topological order: " + String.join(", ", g.topologicalOrder()));
             return;
         }
-        if (args[0].equals("graph")) {
-            System.out.println("digraph pathway {");
-            for (String id : g.topologicalOrder()) {
-                var node=g.nodes().get(id);
-                String label=node.label().replace("\\","\\\\").replace("\"","\\\"");
-                System.out.printf("  \"%s\" [label=\"%s\"];%n",id,label);
-                for (var edge:g.outgoing().get(id))
-                    System.out.printf("  \"%s\" -> \"%s\";%n",id,edge.to());
-            }
-            System.out.println("}");
-            return;
+
+        var graph = result.graph().orElseThrow();
+
+        switch (command) {
+            case "compile" -> printSummary(graph);
+            case "graph" -> System.out.print(new GraphOutput(graph).toDot());
+            case "xml" -> writeXml(graph);
         }
-        var x=XMLOutputFactory.newFactory().createXMLStreamWriter(System.out,"UTF-8");
-        x.writeStartDocument("UTF-8","1.0");
-        x.writeStartElement("pathway");
-        x.writeAttribute("version","1");
-        for (var d:g.metadata().declarations().values()) {
-            x.writeStartElement(d.kind());
-            x.writeAttribute("id",d.id());
-            x.writeAttribute("label",d.label());
-            x.writeAttribute("line",Integer.toString(d.line()));
-            if (!d.owner().isEmpty()) x.writeAttribute("owner",d.owner());
-            if (d.kind().equals("link")) {
-                var ends=d.id().split("->",2);
-                x.writeAttribute("from",ends[0]);
-                x.writeAttribute("to",ends[1]);
+    }
+
+    private static void printSummary(PathwayCompiler.Graph graph) {
+        int linkCount = graph.outgoing().values().stream()
+                .mapToInt(List::size)
+                .sum();
+
+        System.out.printf(
+                "Compiled %d pathway nodes and %d contribution links.%n",
+                graph.nodes().size(),
+                linkCount
+        );
+
+        System.out.println(
+                "Topological order: " + String.join(", ", graph.topologicalOrder())
+        );
+    }
+
+    private static void writeXml(PathwayCompiler.Graph graph)
+            throws XMLStreamException {
+        XMLStreamWriter xml = XMLOutputFactory.newFactory()
+                .createXMLStreamWriter(System.out, "UTF-8");
+
+        try {
+            xml.writeStartDocument("UTF-8", "1.0");
+            xml.writeStartElement("pathway");
+            xml.writeAttribute("version", "1");
+
+            for (var declaration : graph.metadata().declarations().values()) {
+                xml.writeStartElement(declaration.kind());
+                xml.writeAttribute("id", declaration.id());
+                xml.writeAttribute("label", declaration.label());
+                xml.writeAttribute("line", Integer.toString(declaration.line()));
+
+                if (!declaration.owner().isEmpty()) {
+                    xml.writeAttribute("owner", declaration.owner());
+                }
+
+                if (declaration.kind().equals("link")) {
+                    String[] endpoints = declaration.id().split("->", 2);
+                    xml.writeAttribute("from", endpoints[0]);
+                    xml.writeAttribute("to", endpoints[1]);
+                }
+
+                for (var attribute : declaration.attributes()) {
+                    xml.writeStartElement("attribute");
+                    xml.writeAttribute("name", attribute.key());
+                    xml.writeCharacters(attribute.value());
+                    xml.writeEndElement();
+                }
+
+                xml.writeEndElement();
             }
-            for (var a:d.attributes()) {
-                x.writeStartElement("attribute");
-                x.writeAttribute("name",a.key());
-                x.writeCharacters(a.value());
-                x.writeEndElement();
+
+            for (var observation : graph.metadata().observations()) {
+                xml.writeEmptyElement("observe");
+                xml.writeAttribute("block", observation.block());
+                xml.writeAttribute("datasource", observation.datasource());
             }
-            x.writeEndElement();
+
+            xml.writeEndElement();
+            xml.writeEndDocument();
+            xml.flush();
+        } finally {
+            xml.close();
         }
-        for (var o:g.metadata().observations()) {
-            x.writeEmptyElement("observe");
-            x.writeAttribute("block",o.block());
-            x.writeAttribute("datasource",o.datasource());
-        }
-        x.writeEndElement();
-        x.writeEndDocument();
-        x.close();
     }
 }
