@@ -16,8 +16,8 @@ Use `help` for stepping, breakpoints, and shortest-path queries.
 
 Declare a node with its kind, unique identifier, and optional quoted label.
 The four kinds in contribution order are activity, output, outcome, and
-impact. Write `link a -> b` when a contributes to b. Links connect adjacent
-kinds. Every node must reach an impact, and multiple impacts may share a node.
+impact. Write `link a -> b` when a contributes to b. Every node must reach an impact, and multiple impacts may share a
+node.
 An impact may stand alone. Forward references are resolved after parsing.
 
 A trailing colon opens a block. Indent siblings with the same number of
