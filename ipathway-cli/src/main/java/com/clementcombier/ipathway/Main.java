@@ -47,13 +47,9 @@ public final class Main {
             System.exit(1);
             return;
         }
-
-        var graph = result.graph().orElseThrow();
-
-        switch (command) {
-            case "compile" -> printSummary(graph);
-            case "graph" -> System.out.print(new GraphOutput(graph).toDot());
-            case "xml" -> writeXml(graph);
+        if (args[0].equals("graph")) {
+            System.out.print(new GraphOutput(g).toDot());
+            return;
         }
     }
 
