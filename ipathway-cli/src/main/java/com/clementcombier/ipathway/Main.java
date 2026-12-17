@@ -28,15 +28,7 @@ public final class Main {
             return;
         }
         if (args[0].equals("graph")) {
-            System.out.println("digraph pathway {");
-            for (String id : g.topologicalOrder()) {
-                var node=g.nodes().get(id);
-                String label=node.label().replace("\\","\\\\").replace("\"","\\\"");
-                System.out.printf("  \"%s\" [label=\"%s\"];%n",id,label);
-                for (var edge:g.outgoing().get(id))
-                    System.out.printf("  \"%s\" -> \"%s\";%n",id,edge.to());
-            }
-            System.out.println("}");
+            System.out.print(new GraphOutput(g).toDot());
             return;
         }
         var x=XMLOutputFactory.newFactory().createXMLStreamWriter(System.out,"UTF-8");

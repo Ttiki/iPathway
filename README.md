@@ -40,3 +40,37 @@ Call `com.clementcombier.ipathway.PathwayCompiler.compile(String)`. On success,
 the result contains a graph with incoming/outgoing indexes, topological order,
 and metadata. On failure it contains diagnostics with a source line and code.
 The XML export uses the language's pathway schema, version 1.
+
+## Accountability ceiling
+
+Declare one optional programme boundary. Each `through` names the last node for
+which the programme accepts direct accountability on a branch. Those nodes and
+all their upstream contributors are inside the boundary. All other nodes are
+outside it. Contribution links continue across the boundary, including between
+two outcomes. The ceiling is unspecified when neither a ceiling declaration nor a block flag is present.
+
+Alternatively, place a bare flag inside each block outside direct accountability:
+
+```text
+outcome relationships "Participants maintain relationships":
+    not_accountable
+```
+
+In this form each flag applies only to its own block. Unflagged blocks are inside.
+Flag each applicable downstream block explicitly, including shared outcomes or impacts.
+Choose either flag syntax or a programme-level ceiling for a given pathway.
+
+```text
+outcome connection "Participants feel connected"
+outcome relationships "Participants maintain relationships"
+impact community "A stronger learning community"
+link connection -> relationships
+link relationships -> community
+
+accountability_ceiling:
+    through: connection
+    rationale: "Follow-up relationships depend on participants staying in touch."
+```
+
+Repeat `through` for several branches. XML retains the declaration and DOT labels
+crossing edges. In the debugger, use `show @ceiling` to inspect the declaration.

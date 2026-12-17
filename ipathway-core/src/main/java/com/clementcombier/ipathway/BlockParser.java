@@ -64,7 +64,14 @@ final class BlockParser {
             var named = DECL.matcher(head);
             var link = LINK.matcher(head);
             var observe = OBSERVE.matcher(head);
-            if (named.matches()) {
+            if (head.equals("accountability_ceiling") && opens && parent == null) {
+                if (declarations.containsKey("@ceiling")) {
+                    error(line, "DUPLICATE_CEILING", "Only one programme ceiling can be declared.");
+                    continue;
+                }
+                declaration = new Declaration("accountability_ceiling", "@ceiling",
+                        "Accountability ceiling", "", line, List.of());
+            } else if (named.matches()) {
                 String kind = named.group(1), id = named.group(2);
                 boolean indicator = kind.equals("indicator");
                 if (indicator && (parent == null || !nodes.containsKey(parent.declaration.id()))
@@ -101,6 +108,17 @@ final class BlockParser {
     }
 
     private void readProperty(Declaration owner,String text,int line) {
+        if (text.equals("not_accountable")) {
+            var entries = attributes.get(owner.id());
+            if (!nodes.containsKey(owner.id())) {
+                error(line, "FLAG_OWNER", "not_accountable belongs under a pathway node.");
+            } else if (entries.stream().anyMatch(a -> a.key().equals("not_accountable"))) {
+                error(line, "DUPLICATE_PROPERTY", "Repeated not_accountable on " + owner.id());
+            } else {
+                entries.add(new Attribute("not_accountable", "true", line));
+            }
+            return;
+        }
         var property = PROPERTY.matcher(text);
         if (!property.matches()) {
             error(line,"PROPERTY","Expected key: value. Quote text containing spaces.");
@@ -109,6 +127,7 @@ final class BlockParser {
         String key = property.group(1);
         String value = property.group(2)==null ? property.group(3) : decode(property.group(2));
         Set<String> allowed = switch(owner.kind()) {
+            case "accountability_ceiling" -> Set.of("through", "rationale");
             case "datasource" -> SOURCE;
             case "indicator" -> MEASURE;
             default -> THEORY;
@@ -116,7 +135,7 @@ final class BlockParser {
         var entries = attributes.get(owner.id());
         if (!allowed.contains(key) || value.isBlank()) {
             error(line,"PROPERTY","Invalid or empty property "+key+" on "+owner.kind());
-        } else if (!Set.of("precondition","validation_question").contains(key)
+        } else if (!Set.of("precondition","validation_question","through").contains(key)
                 && entries.stream().anyMatch(a -> a.key().equals(key))) {
             error(line,"DUPLICATE_PROPERTY","Repeated "+key+" on "+owner.id());
         } else {
@@ -125,6 +144,19 @@ final class BlockParser {
     }
 
     private void resolveReferences() {
+        var ceiling = declarations.get("@ceiling");
+        if (ceiling != null) {
+            var endpoints = new HashSet<String>();
+            for (var entry : ceiling.attributes()) {
+                if (!entry.key().equals("through")) continue;
+                if (!nodes.containsKey(entry.value()))
+                    error(entry.line(), "CEILING_TARGET", "Expected a pathway node: " + entry.value());
+                if (!endpoints.add(entry.value()))
+                    error(entry.line(), "CEILING_TARGET", "Repeated ceiling endpoint: " + entry.value());
+            }
+            if (endpoints.isEmpty())
+                error(ceiling.line(), "CEILING_TARGET", "Specify at least one through endpoint.");
+        }
         var seen = new HashSet<List<String>>();
         for (var observation : observations) {
             var block = nodes.get(observation.block());
@@ -136,6 +168,8 @@ final class BlockParser {
         }
         for (var d : declarations.values()) {
             for (var a : d.attributes()) {
+                if (ceiling != null && a.key().equals("not_accountable"))
+                    error(a.line(), "CEILING_CONFLICT", "Use either node flags or a through ceiling.");
                 if (a.key().equals("source")) checkSource(a.value(),a.line());
             }
         }

@@ -55,6 +55,31 @@ public final class PathwayCompiler {
             topologicalOrder = List.copyOf(topologicalOrder);
         }
 
+        /** Empty optional means that the programme has not placed a ceiling. */
+        public Optional<java.util.Set<String>> accountableNodes() {
+            var ceiling = metadata.declarations().get("@ceiling");
+            if (ceiling == null) {
+                var inside = new LinkedHashSet<>(nodes.keySet());
+                for (String id : nodes.keySet()) {
+                    var declaration = metadata.declarations().get(id);
+                    if (declaration.attributes().stream().anyMatch(a -> a.key().equals("not_accountable")))
+                        inside.remove(id);
+                }
+                if (inside.size() == nodes.size()) return Optional.empty();
+                return Optional.of(Collections.unmodifiableSet(inside));
+            }
+            var included = new LinkedHashSet<String>();
+            var pending = new ArrayDeque<String>();
+            ceiling.attributes().stream().filter(a -> a.key().equals("through"))
+                    .forEach(a -> pending.add(a.value()));
+            while (!pending.isEmpty()) {
+                String id = pending.remove();
+                if (included.add(id))
+                    incoming.get(id).forEach(edge -> pending.add(edge.from()));
+            }
+            return Optional.of(Collections.unmodifiableSet(included));
+        }
+
         private static Map<String, List<Edge>> freeze(
                 Map<String, List<Edge>> index) {
             var copy = new LinkedHashMap<String, List<Edge>>();
